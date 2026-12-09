@@ -10,25 +10,6 @@
 % chunkify upcoming requests
 % store client states
 
-% start(Num,LPort) ->
-%     case gen_tcp:listen(LPort,[{active, false},{packet,2}]) of
-%         {ok, ListenSock} ->
-%             persistent_term:put(server_socket, ListenSock),
-%             start_servers(Num,ListenSock),
-%             {ok, Port} = inet:port(ListenSock),
-%             Port;
-%         {error,Reason} ->
-%             {error,Reason}
-%     end.
-
-% start_servers(0,_) ->
-%     ok;
-% start_servers(Num,LS) ->
-%     io:format("Listen sock: ~p~n", [LS]),
-%     Pid = spawn(?MODULE,server,[LS]),
-%     io:format("Server PID: ~p ~n", [Pid]),
-%     start_servers(Num-1,LS).
-
 server(LS) ->
     case gen_tcp:accept(LS) of
         {ok,S} ->
@@ -55,8 +36,23 @@ loop(S) ->
             ok
     end.
 
-listen(LPort) ->
-
+accept_loop(LS) ->
+    case gen_tcp:accept(LS) of
+        {ok, S} ->
+            WorkerPid = spawn(?MODULE, loop, [S]),
+            case gen_tcp:controlling_process(S, WorkerPid) of
+                ok ->
+                    WorkerPid ! start;
+                {error, Reason} ->
+                    io:format("ownership transfer failed: ~p~n", [Reason]),
+                    gen_tcp:close(S),
+                    exit(WorkerPid, kill)
+            end,
+            accept_loop(LS);
+        Other ->
+            io:format("Accept returned ~p~n", [Other]),
+            ok
+    end.
 
 main() ->
     LPort = 5678,
@@ -64,7 +60,7 @@ main() ->
         {ok, ListenSock} ->
             persistent_term:put(server_socket, ListenSock),
             % start_servers(Num,ListenSock),
-            spawn(?MODULE,server,[LS]),
+            spawn(?MODULE,accept_loop,[ListenSock]),
             {ok, Port} = inet:port(ListenSock),
             Port;
         {error,Reason} ->
