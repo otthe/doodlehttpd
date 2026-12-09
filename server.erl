@@ -10,16 +10,6 @@
 % chunkify upcoming requests
 % store client states
 
-server(LS) ->
-    case gen_tcp:accept(LS) of
-        {ok,S} ->
-            loop(S),
-            server(LS);
-        Other ->
-            io:format("accept returned ~w - goodbye!~n",[Other]),
-            ok
-    end.
-
 process(Data) ->
     io:format("Data: ~p~n", [Data]),
     <<"Sending you answer!">>.
